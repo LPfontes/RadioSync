@@ -183,6 +183,7 @@ go test -v -race ./...
 | [Padrões Arquiteturais](docs/padroes.md) | Padrões da disciplina aplicados ao RadioSync |
 | [Plano de Testes](docs/plano-de-testes.md) | Especificação dos testes unitários, integração (`INT-*`), carga (`LOAD-*`) e resiliência (`RES-*`) |
 | [Resultados dos Testes](docs/resultados-testes.md) | Métricas medidas de carga, resiliência e integração, com os limites de cada uma |
+| [Trade-off: monolito × distribuída](docs/trade-off-monolito.md) | Comparação medida entre o sistema original e o atual |
 | [Divisão de Responsabilidades](docs/divisao-responsabilidades.md) | Frentes e entregáveis de cada um dos 5 integrantes |
 
 ---
