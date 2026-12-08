@@ -142,8 +142,10 @@ jobs:
           load: true
           push: false
           tags: radiosync:scan
-          cache-from: type=gha,scope=security-${{ matrix.image }}
-          cache-to: type=gha,mode=max,scope=security-${{ matrix.image }}
+          # Sem cache de camadas: a do "apk upgrade" ficaria congelada e o scan
+          # continuaria vendo os pacotes antigos, mesmo já havendo correção.
+          no-cache: true
+          pull: true
 
       - name: Cache do banco de vulnerabilidades do Trivy
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
