@@ -32,6 +32,9 @@ export function createStation() {
 // Abre o WebSocket de uma estação. Com djToken, entra como DJ (o token vai no
 // subprotocolo, como o navegador faz — ADR-0005).
 export function openSocket(stationId, djToken) {
+  if (__ENV.MONOLITO) {
+    return new WebSocket(`${WS_URL}/ws/stations/${stationId}${djToken ? `?token=${djToken}` : ''}`);
+  }
   const protocols = ['radiosync.v1'];
   if (djToken) protocols.push(`radiosync.auth.${djToken}`);
   return new WebSocket(`${WS_URL}/ws/stations/${stationId}`, protocols);
