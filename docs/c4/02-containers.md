@@ -1,12 +1,12 @@
 # C4 — Nível 2: Diagrama de Containers
 
-Dois diagramas: como o sistema **é hoje** (monolito) e a **arquitetura-alvo** para a Entrega 3. A passagem de um para o outro segue o Strangler Fig (ADR-0003).
+Três diagramas: o **ponto de partida** (monolito), a **arquitetura-alvo** planejada na Entrega 2 e o que foi **implementado** na Entrega 3 (seção 2.3, o estado atual). A passagem de um para o outro segue o Strangler Fig (ADR-0003).
 
-## 2.1 Situação atual (as-is)
+## 2.1 Ponto de partida (antes da Entrega 3)
 
 ```mermaid
 C4Container
-    title RadioSync — Containers (situação atual)
+    title RadioSync — Containers (antes da Entrega 3)
 
     Person(dj, "DJ")
     Person(ouvinte, "Ouvinte")
@@ -29,7 +29,7 @@ C4Container
 
 **Limitações que motivam a evolução:** estado em memória e em arquivo local (não dá para ter duas réplicas); transcodificação bloqueia a requisição e disputa CPU com o WebSocket; rotas admin sem autenticação.
 
-## 2.2 Arquitetura-alvo (to-be)
+## 2.2 Arquitetura-alvo (planejada na Entrega 2)
 
 ```mermaid
 C4Container
@@ -113,7 +113,8 @@ C4Container
         ContainerQueue(mq, "RabbitMQ", "RabbitMQ 3.13", "media.transcode, filas de retry e media.transcode.dlq.")
         ContainerDb(pg, "PostgreSQL", "Postgres 16", "Banco de dados relacional durável.")
         ContainerDb(minio, "MinIO", "S3 Storage", "Armazenamento de objetos de mídia.")
-        Container(obs, "Prometheus + Grafana", "Observabilidade", "Scrape de /metrics do gateway e das réplicas do Sync Service.")
+        Container(obs, "Prometheus + Grafana", "Observabilidade", "Scrape de /metrics do gateway e dos serviços.")
+        Container(jaeger, "Jaeger", "Jaeger v2", "Recebe e exibe os traces distribuídos (ADR-0009).")
     }
 
     Rel(dj, spa, "Usa", "HTTPS")
@@ -140,6 +141,15 @@ C4Container
     Rel(obs, media, "Raspa /metrics (profundidade das filas)", "HTTP")
     Rel(obs, worker, "Raspa /metrics (jobs, tentativas, breaker)", "HTTP")
     Rel(obs, gw, "Raspa métricas de requisições", "HTTP")
+    Rel(obs, mono, "Raspa /metrics (latência e erros por rota)", "HTTP")
+    Rel(obs, station, "Raspa /metrics (latência e erros por rota)", "HTTP")
+
+    Rel(gw, jaeger, "Envia traces", "OTLP/HTTP")
+    Rel(mono, jaeger, "Envia traces", "OTLP/HTTP")
+    Rel(sync, jaeger, "Envia traces", "OTLP/HTTP")
+    Rel(station, jaeger, "Envia traces", "OTLP/HTTP")
+    Rel(media, jaeger, "Envia traces", "OTLP/HTTP")
+    Rel(worker, jaeger, "Envia traces", "OTLP/HTTP")
 
     UpdateLayoutConfig($c4ShapeInRow="4", $c4BoundaryInRow="1")
 ```
