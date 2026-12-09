@@ -23,7 +23,7 @@ const DURANTE = parseInt(__ENV.DURANTE || '90'); // segundos observando depois d
 const RAMPA = 30;
 const SONDA_MS = parseInt(__ENV.SONDA_MS || '2000');
 
-const arquivo = open('../../frontend/public/sounds/alarm.mp3', 'b');
+const arquivo = open(__ENV.ARQUIVO || '../../frontend/public/sounds/alarm.mp3', 'b');
 
 const propagacao = new Trend('propagacao_ms', true);
 const upload = new Trend('upload_resposta_ms', true);

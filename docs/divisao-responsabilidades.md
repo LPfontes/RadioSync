@@ -1,6 +1,6 @@
 # Divisão de responsabilidades
 
-> Preencham os nomes e usuários do GitHub. A nota individual considera os
+> A nota individual considera os
 > commits, então cada pessoa deve commitar a própria frente com a própria conta.
 
 | Membro | Nome / GitHub | Frente | Entrega 2 (06/11) | Entrega 3 (11/12) |
