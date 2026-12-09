@@ -7,6 +7,51 @@
 
 ---
 
+## 🗺️ Diagrama de Arquitetura
+
+Os containers como estão implementados (Entrega 3). O C4 completo, com os níveis 1 e 2 e a evolução desde o monolito, está em [`docs/c4/`](docs/c4/02-containers.md).
+
+```mermaid
+flowchart LR
+    dj([DJ]) --> spa
+    ouvinte([Ouvinte]) --> spa
+    spa["Frontend SPA<br/>Vue 3"] -->|HTTPS / WSS| gw["API Gateway<br/>Traefik<br/>rate limit, auth"]
+
+    subgraph servicos [Serviços]
+        mono["Servidor base<br/>admin e SPA"]
+        sync["Sync Service ×N<br/>WebSocket, fan-out"]
+        station["Station Service ×N<br/>estações, áudio"]
+        media["Media API ×N<br/>enfileira, responde 202"]
+        worker["Media Worker ×N<br/>FFmpeg, yt-dlp, retry, DLQ"]
+    end
+
+    subgraph dados [Dados e mensageria]
+        redis[("Redis<br/>Pub/Sub, estado, locks")]
+        pg[("PostgreSQL<br/>estações e faixas")]
+        minio[("MinIO<br/>arquivos .opus")]
+        mq[["RabbitMQ<br/>fila + DLQ"]]
+    end
+
+    gw --> mono
+    gw -->|/ws| sync
+    gw -->|/api, /musicas| station
+    gw -->|/upload, /youtube| media
+
+    sync <--> redis
+    station --> pg
+    station --> minio
+    media --> minio
+    media -->|publica| mq
+    worker -->|consome| mq
+    worker --> minio
+    worker -->|TRACK_READY| redis
+    worker -->|yt-dlp| youtube([YouTube])
+
+    obs["Prometheus · Grafana · Jaeger<br/>métricas e traces de todos os serviços"]
+```
+
+---
+
 ## 🚀 Arquitetura e Tecnologias Utilizadas
 
 ### **Backend e Microsserviços (Go 1.26)**
@@ -283,6 +328,7 @@ RadioSync/
 | Claude (Anthropic), via Claude Code — Gabriel Ribeiro (Membro 3) | Entrega 3, frente de Segurança, DevSecOps e Deployment (#17): auth do admin com JWT e ForwardAuth, CORS e `Origin` do WebSocket, validação do `JWT_SECRET` e expiração do token de DJ, token fora da URL do WebSocket, rate limit por rota, senha do dashboard do Traefik, correção da injeção de argumentos no yt-dlp, workflow `security.yml`, ADR-0007, ADR-0008, `scripts/deploy.sh` e `scripts/traefik-dashboard-password.sh`, com testes Go de cada item. Também ajudou a dividir a Entrega 3 nas issues #15 a #19 | Em sessões no próprio repositório, com o documento do projeto e a issue como contexto; pedi um item por vez, cada um em PR para `dev`. A IA subia a stack local com Docker Compose e testava cada mudança (curl, navegador, clientes WebSocket) antes de abrir o PR | **Funcionou:** os scanners que ela configurou acharam uma falha crítica real (a URL do YouTube virava opção do yt-dlp) e 21 vulnerabilidades da biblioteca padrão do Go. **Precisou ser corrigido:** várias suposições dela estavam erradas e só caíram nos testes. Ela achou que o restart perdia até 30 s de estado (não perdia); mediu 0,4 s de deploy quando o gateway ficava ~10 s sem a versão nova; afirmou que o Traefik relia a senha do dashboard sozinho (não relê); o script de senha deixava a senha aparecer na tela; e o govulncheck passou na máquina local e falhou no CI. **Descartado:** blue-green e canary por enquanto, por causa do estado em memória (ADR-0007). Os PRs desta frente foram mergeados sem a aprovação de outro membro, por decisão minha, para cumprir o prazo |
 | Gemini (Google DeepMind), via Antigravity — Luiz Paulo (Membro 4) | Entrega 3, frente de Dados e Station Service (#18): definição dos contratos `storage.Repository` e `storage.ObjectStore` (`backend/internal/storage`), schema PostgreSQL com migrations versionadas via `embed.FS` (`0001_initial_schema.up.sql` / `.down.sql`), implementação do `PostgresRepository` e do `MinIOObjectStore` (bucket `musicas` com `Put`, `Get` e `PresignedGetURL` via AWS Signature V4), importador único e idempotente (`backend/internal/importer` e `backend/cmd/importer`) para `stations.json`, `track_names.json`, `yt_cache.json` e arquivos `.opus`, entrega de áudio `/musicas/*` diretamente do MinIO sem disco local, extração do microsserviço `backend/cmd/station` (`Dockerfile.station`) com roteamento Strangler Fig no Traefik (`docker-compose.yml`), remoção do `persist.go`, testes automatizados `INT-04`, `INT-05` e `RES-05`, atualização dos ADRs 0003 e 0006 e consolidação deste README | Orientada a partir do escopo da Frente 4 (`docs/divisao-responsabilidades.md`, `docs/plano-de-testes.md`, ADR-0003 e ADR-0006), dividindo o trabalho em 5 etapas/commits incrementais e validando cada etapa com `go vet` e `go test -race ./...` | **Funcionou:** estruturou os contratos `Repository` e `ObjectStore` com adapters em memória e reais, implementou o protocolo S3 Signature V4 em Go puro (evitando dependências transitivas que poderiam quebrar o gate do `govulncheck` no CI), garantiu idempotência no importador e validou os cenários `INT-04`, `INT-05` e `RES-05` com testes automatizados. **Precisou ser corrigido:** no ambiente Docker Compose local o navegador acessa `localhost` e não resolve o host interno `http://minio:9000` de uma URL pré-assinada direta; por isso o handler `/musicas/{filename}` foi ajustado para suportar streaming proxy direto do MinIO por padrão (sem usar disco local) além de URL pré-assinada (`?presign=1` / `AUDIO_DELIVERY_MODE=presigned`), e as regras do Traefik precisaram excluir explicitamente as sub-rotas `/(upload|youtube|cookies.*)` do router `station-api` para não interceptar as rotas da frente de mídia |
 | Claude (Anthropic), via Claude Code — Davi Alves (Membro 2) | Entrega 3, frente do Media Service + Worker (#16): Media API (`cmd/media`), Media Worker (`cmd/worker`), fila no RabbitMQ com retry e DLQ (`internal/queue`), andamento e locks dos jobs no Redis (`internal/jobs`), circuit breaker (`internal/breaker`), métricas, estado "processando…" no painel do DJ, Dockerfiles, compose, CI, testes INT-02, RES-02 e RES-03 e a atualização do ADR-0002. Na Entrega 2, ajudou a abrir o PR da frente (aplicar o patch, rodar os testes e escrever a descrição) | Recebeu a issue #16 e o repositório; leu o código das outras frentes e implementou a issue inteira numa sessão. Subiu a stack com Docker Compose e testou com clientes HTTP e WebSocket, navegador headless, `docker kill` e um vídeo real do YouTube | **Funcionou:** os testes na stack real acharam um erro que os testes em memória escondiam (`AddTrackToStation` falhava sempre no Postgres). A leitura do código mostrou que o upload do monolito já não enxergava as estações do Station Service. Defeitos introduzidos de propósito no worker foram todos detectados pelos testes. **Precisou ser corrigido:** a primeira versão do cliente AMQP escolhida tinha CVEs conhecidas, apontadas pelo govulncheck e pelo Trivy (hoje 1.16.0, sem achados); o lock do job começou com 30 s e a recuperação de um worker morto levava 36 s (hoje 22 s, com 15 s); um teste do circuit breaker não exercitava o caso que dizia exercitar; e o tempo de `202` não vale para arquivos muito grandes, porque a transferência domina (registrado no ADR-0002) |
+| Claude (Anthropic), no app Claude — Davi Alves (Membro 2), apresentações e revisão final | **Entrega 2:** roteiro e slides do vídeo. **Entrega 3:** roteiro e slides da apresentação final, conferência do repositório contra a checklist de entrega final do documento da disciplina, diagrama de arquitetura no README e seção "Atualização" do ADR-0007 | Recebeu o PDF do projeto e o link do repositório; leu os ADRs, `docs/resultados-testes.md` e `docs/trade-off-monolito.md` e foi instruído a usar só números medidos nesses documentos | **Funcionou:** montou o material a partir do repositório e apontou o que faltava na checklist (diagrama no README, ADR-0007 desatualizado). **Precisou ser corrigido:** na primeira versão da atualização do ADR-0007, afirmou que nenhum container tinha deixado de rodar como `root`, mas Station, Media e Worker já usam outro usuário; na prévia dos slides, duas caixas do diagrama de mídia ficaram encostadas. **Limite:** não conseguiu rodar os testes Go no próprio ambiente (o projeto exige Go 1.26), então a verificação do código ficou com o CI |
 
 ---
 
